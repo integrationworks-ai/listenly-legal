@@ -1,0 +1,27 @@
+# The listenly-legal page checks on GitHub's runners (GIG-1421). Plain
+# pull_request, never pull_request_target: it runs the PR's own code, so it gets
+# no secrets and a read-only token. The job name `tests` is the required check.
+# It also runs on Mergify's queue candidate (a pull request from mergify/merge-queue/*).
+name: tests
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ !startsWith(github.head_ref, 'mergify/merge-queue/') }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: scripts/test.sh
+        run: sh scripts/test.sh

@@ -1,0 +1,50 @@
+# Merge queue for main (GIG-1421), same shape as claude-skills. The queue tests main
+# merged with the PR and lands that exact commit (merge method `merge`).
+# Only Jon's PRs from claude/** or jebuford/** branches queue.
+# queue_conditions: every PR-head check. merge_conditions: the checks that run on
+# the queue candidate (mergify/merge-queue/*): the tests job, gitleaks, and
+# protected-paths, commit-message and denylist (GIG-1247: the shared checks run
+# those three on the candidate too, tied to the original PR, so a PR is checked
+# again against the current main). review runs only on the PR head, where it is
+# a queue condition, and a new push takes the PR out of the queue. Requiring
+# review here would hold every candidate forever (found on ripcord PR 12, 11/22).
+pull_request_rules:
+  - name: queue when every required check passes
+    conditions:
+      - base=main
+      - -draft
+      - author=jebontheside
+      - or:
+          - head~=^claude/
+          - head~=^jebuford/
+    actions:
+      queue:
+        name: default
+
+queue_rules:
+  - name: default
+    batch_size: 1
+    merge_method: merge
+    commit_message_format:
+      title: pr-title
+      body: empty
+    branch_protection_injection_mode: none
+    merge_bot_account: jebontheside
+    queue_conditions:
+      - base=main
+      - -draft
+      - check-success=tests
+      - check-success=gitleaks
+      - check-success=protected-paths
+      - check-success=commit-message
+      - check-success=denylist
+      - check-success=review
+    merge_conditions:
+      - check-success=tests
+      - check-success=gitleaks
+      - check-success=protected-paths
+      - check-success=commit-message
+      - check-success=denylist
+
+merge_queue:
+  max_parallel_checks: 1

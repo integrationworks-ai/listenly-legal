@@ -1,0 +1,34 @@
+# The shared checks and the one cross-model review (GIG-1205, from GIG-1204).
+# Everything lives in integrationworks-ai/claude-harness; this repo only calls it.
+#
+# The call is pinned to a claude-harness commit, not to main: this job runs with
+# the dispatch key and statuses:write, so a change to claude-harness main must
+# not reach it without a change here. To take a new harness version, change the
+# SHA below in a PR (a protected path, so Jon signs it).
+#
+# pull_request_target: GitHub runs main's copy of this file, so a PR cannot
+# change the checks that judge it. issue_comment: re-checks protected-paths
+# when Jon posts a signed approval on a PR.
+name: checks
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' && !startsWith(github.head_ref, 'mergify/merge-queue/') }}
+
+jobs:
+  shared:
+    uses: integrationworks-ai/claude-harness/.github/workflows/shared-checks.yml@00c0dd254a00b219d9d462eeff3676e3db7b7d9d
+    secrets:
+      REVIEW_DISPATCH_KEY: ${{ secrets.REVIEW_DISPATCH_KEY }}
