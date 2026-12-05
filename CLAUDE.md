@@ -17,7 +17,7 @@ Run `sh scripts/test.sh`. It prints one PASS or FAIL line per check, ends with a
 - Branch names start `claude/` or `jebuford/`. The merge queue ignores other branches.
 - One change per pull request; change only the files the ticket names. Land through the pull request and the Mergify queue. Never merge or approve yourself.
 
-## Protected paths
-`.github/`, `.code-gate/`, `.mergify.yml`, `.gitleaks.toml` and `CODEOWNERS` need Jon's signature before they merge. The `protected-paths` check stays pending until he signs. Never use an override or bypass.
+## Checks
+This public repo runs its own checks (`.github/workflows/checks.yml`: gitleaks, commit-message, denylist; plus `tests`). It does not use the shared gate: no `protected-paths` signature check and no cross-model `review` (Jon, 12/5). Edits under `.github/` and `.mergify.yml` still deserve Jon's eyes in the pull request.
 
 Push once when the change is complete. After that, push once more for each review round, up to two rounds, without asking: the gate expects those pushes. A push for a round past two is Jon's call, so ask him first. Never amend or force-push.

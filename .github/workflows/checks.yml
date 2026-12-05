@@ -1,34 +1,112 @@
-# The shared checks and the one cross-model review (GIG-1205, from GIG-1204).
-# Everything lives in integrationworks-ai/claude-harness; this repo only calls it.
-#
-# The call is pinned to a claude-harness commit, not to main: this job runs with
-# the dispatch key and statuses:write, so a change to claude-harness main must
-# not reach it without a change here. To take a new harness version, change the
-# SHA below in a PR (a protected path, so Jon signs it).
-#
-# pull_request_target: GitHub runs main's copy of this file, so a PR cannot
-# change the checks that judge it. issue_comment: re-checks protected-paths
-# when Jon posts a signed approval on a PR.
+# listenly-legal's own checks (GIG-1421, Jon's choice 12/5: option 2). This repo is
+# public, so it cannot call the shared checks that live in a private repo, and none
+# of that logic is published here. Plain pull_request: no secrets, a read-only token.
+# Each job name is a required status: gitleaks, commit-message, denylist. They also run
+# on Mergify's queue candidate (a pull request from mergify/merge-queue/*), where
+# only the PR's own non-merge commits are checked.
 name: checks
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened]
-  issue_comment:
-    types: [created]
 
 permissions:
   contents: read
-  pull-requests: read
-  statuses: write
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request_target' && !startsWith(github.head_ref, 'mergify/merge-queue/') }}
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ !startsWith(github.head_ref, 'mergify/merge-queue/') }}
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  BASE: ${{ github.event.pull_request.base.sha }}
+  HEAD: ${{ github.event.pull_request.head.sha }}
+  COMMIT_AUTHOR: "Jon Buford <268253871+jebontheside@users.noreply.github.com>"
 
 jobs:
-  shared:
-    uses: integrationworks-ai/claude-harness/.github/workflows/shared-checks.yml@00c0dd254a00b219d9d462eeff3676e3db7b7d9d
-    secrets:
-      REVIEW_DISPATCH_KEY: ${{ secrets.REVIEW_DISPATCH_KEY }}
+  gitleaks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks and scan the PR's commits
+        run: |
+          set -euo pipefail
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
+          mb="$(git merge-base "$BASE" "$HEAD")"
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="${mb}..${HEAD}" .
+
+  commit-message:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No AI attribution line, every commit authored as Jon
+        run: |
+          set -euo pipefail
+          pattern='^[[:space:]]*(co-authored-by|claude-session)[[:space:]]*:|generated with .*claude|claude\.ai/code/session_'
+          mb="$(git merge-base "$BASE" "$HEAD")"
+          mapfile -t commits < <(git rev-list --no-merges "${mb}..${HEAD}")
+          [ "${#commits[@]}" -gt 0 ] || { echo "::error::no commits found in ${mb}..${HEAD}"; exit 1; }
+          bad=0
+          for c in "${commits[@]}"; do
+            if git log -1 --format=%B "$c" | grep -qiE "$pattern"; then
+              echo "::error::commit $c carries a forbidden attribution line"; bad=1
+            fi
+            author="$(git log -1 --format='%an <%ae>' "$c")"
+            if [ "$author" != "$COMMIT_AUTHOR" ]; then
+              echo "::error::commit $c is authored by $author, not $COMMIT_AUTHOR"; bad=1
+            fi
+          done
+          exit "$bad"
+
+  denylist:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out main (trusted list)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: main-tip
+          sparse-checkout: .github/denylist.txt
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Check out the PR head (data only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No denylisted literal in the files the PR adds or changes
+        run: |
+          set -euo pipefail
+          list="$RUNNER_TEMP/denylist.txt"
+          [ -f main-tip/.github/denylist.txt ] || { echo "main has no denylist yet: pass"; exit 0; }
+          rc=0; grep -vE '^[[:space:]]*(#|$)' main-tip/.github/denylist.txt > "$list" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::could not read the list"; exit 1; }
+          [ -s "$list" ] || { echo "empty list: pass"; exit 0; }
+          mb="$(git -C pr merge-base "$BASE" "$HEAD")"
+          bad=0
+          while IFS= read -r f; do
+            case "$f" in CLAUDE.md|.github/denylist.txt) continue ;; esac
+            [ -f "pr/$f" ] && [ ! -L "pr/$f" ] || continue
+            grc=0
+            hit="$(grep -nF -m 1 -f "$list" -- "pr/$f")" || grc=$?
+            if [ "$grc" -eq 0 ]; then echo "::error file=$f::denylisted literal at line ${hit%%:*}"; bad=1
+            elif [ "$grc" -ne 1 ]; then echo "::error file=$f::denylist scan failed (grep exit $grc)"; bad=1; fi
+          done < <(git -C pr diff --name-only --diff-filter=AMR "${mb}..${HEAD}")
+          exit "$bad"
