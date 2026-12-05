@@ -30,13 +30,19 @@ for root, dirs, files in os.walk("."):
         p = P(); p.feed(open(path, encoding="utf-8").read())
         for l in p.links:
             u = urlparse(l)
-            if u.scheme == "mailto" or l.startswith("#") or l.startswith("data:"): continue
+            if u.scheme in ("mailto", "data") or l.startswith("#"): continue
             if u.scheme == "http": bad_http.append(path + " " + l)
-            elif u.scheme == "https":
-                if u.hostname not in ALLOWED: bad_host.append(path + " " + l)
-            elif l.startswith("/"):
-                t = u.path.lstrip("/")
-                ok = t == "" or os.path.isfile(t) or os.path.isfile(os.path.join(t, "index.html"))
+            elif u.scheme == "https" or (u.scheme == "" and u.netloc):
+                # https links and protocol-relative links (//host/...) are external: host allowlist
+                if u.scheme == "" or u.hostname not in ALLOWED: bad_host.append(path + " " + l)
+            elif u.scheme:
+                bad_host.append(path + " " + l)
+            else:
+                # local link: root-relative or relative to the containing page
+                if l.startswith("/"): t = u.path.lstrip("/")
+                else: t = os.path.normpath(os.path.join(os.path.dirname(path), u.path))
+                if t.startswith(".."): bad_local.append(path + " " + l); continue
+                ok = u.path == "" or t in ("", ".") or os.path.isfile(t) or os.path.isfile(os.path.join(t, "index.html"))
                 if not ok: bad_local.append(path + " " + l)
 check("no plain http links", not bad_http, "; ".join(bad_http))
 check("every https link goes to a known host", not bad_host, "; ".join(bad_host))
