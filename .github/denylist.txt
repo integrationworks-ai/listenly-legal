@@ -1,0 +1,5 @@
+# Fixed strings no changed file may contain (GIG-1421). This site is public: keep internal names out.
+gopass
+REVIEW_DISPATCH
+approve.integrationworks.org
+shared-checks
