@@ -15,7 +15,7 @@ PAGES = ["index.html", "terms/index.html", "delete-account/index.html", "confirm
 for p in PAGES:
     check("page exists: " + p, os.path.isfile(p), "missing")
 ALLOWED = {"fonts.gstatic.com", "fonts.googleapis.com", "www.revenuecat.com", "www.cloudflare.com",
-           "www.apple.com", "www.anthropic.com", "supabase.com", "policies.google.com", "apps.apple.com"}
+           "www.apple.com", "play.google.com", "www.anthropic.com", "supabase.com", "policies.google.com", "apps.apple.com"}
 class P(HTMLParser):
     def __init__(s): super().__init__(); s.links = []
     def handle_starttag(s, tag, attrs):
