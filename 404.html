@@ -65,17 +65,22 @@
     .primary { background: var(--text); color: var(--bg); }
     .secondary { background: transparent; color: var(--text); border: 1px solid var(--muted); }
     [hidden] { display: none; }
+    .lang { margin-top: 32px; font-size: 15px; }
+    .lang a { color: var(--muted); }
+    .lang a[aria-current="true"] { color: var(--text); text-decoration: none; }
   </style>
 </head>
 <body>
   <main class="container">
     <section id="join" hidden>
-      <h1>You&rsquo;re invited to Listenly</h1>
-      <p>Listenly is available on iPhone.</p>
+      <h1 id="title">You&rsquo;re invited to Listenly</h1>
+      <p id="avail">Listenly is available on iPhone and Android.</p>
       <div class="code" id="code" aria-label="Your invite code"></div>
-      <a class="button primary" href="https://apps.apple.com/app/listenly-couples-check-in/id6762579212">Get Listenly on the App Store</a>
+      <a class="button primary" id="ios" href="https://apps.apple.com/app/listenly-couples-check-in/id6762579212">Get Listenly on the App Store</a>
+      <a class="button primary" id="android" href="https://play.google.com/store/apps/details?id=com.jebontheside.listenly">Get Listenly on Google Play</a>
       <button class="button secondary" id="copy" type="button">Copy code</button>
       <p id="hint">After you install, open Listenly, tap &ldquo;I have a code&rdquo; and paste it.</p>
+      <p class="lang"><a href="?lang=en" id="l-en">English</a> &middot; <a href="?lang=es" id="l-es">Espa&ntilde;ol</a></p>
     </section>
     <section id="other" hidden>
       <h1>Page not found</h1>
@@ -94,11 +99,46 @@
         return;
       }
       var code = match[1].toUpperCase();
+      // Language: ?lang=es or ?lang=en wins, else the phone's first language.
+      // Store: Google Play on Android, the App Store on iPhone and iPad, both
+      // on a computer.
+      var T = {
+        en: { lang: 'en', doc: 'Join on Listenly', title: 'You\u2019re invited to Listenly',
+          avail: 'Listenly is available on iPhone and Android.', label: 'Your invite code',
+          ios: 'Get Listenly on the App Store', android: 'Get Listenly on Google Play',
+          copy: 'Copy code', copied: 'Copied', failed: 'Select the code above to copy it',
+          hint: 'After you install, open Listenly, tap \u201cI have a code\u201d and paste it.' },
+        es: { lang: 'es', doc: 'Unirse en Listenly', title: 'Te invitaron a Listenly',
+          avail: 'Listenly est\u00e1 disponible en iPhone y Android.', label: 'Tu c\u00f3digo de invitaci\u00f3n',
+          ios: 'Descarga Listenly en la App Store', android: 'Descarga Listenly en Google Play',
+          copy: 'Copiar c\u00f3digo', copied: 'Copiado', failed: 'Selecciona el c\u00f3digo de arriba para copiarlo',
+          hint: 'Despu\u00e9s de instalar, abre Listenly, toca \u00abTengo un c\u00f3digo\u00bb y p\u00e9galo.' }
+      };
+      var q = /[?&]lang=(en|es)\b/i.exec(window.location.search);
+      var first = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      var key = q ? q[1].toLowerCase() : (/^es\b/i.test(first) ? 'es' : 'en');
+      var t = T[key];
+      var ua = navigator.userAgent;
+      var isAndroid = /Android/i.test(ua);
+      var isApple = /iPhone|iPad|iPod/i.test(ua) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      document.documentElement.lang = t.lang;
+      document.title = t.doc;
+      document.getElementById('title').textContent = t.title;
+      document.getElementById('avail').textContent = t.avail;
+      document.getElementById('code').setAttribute('aria-label', t.label);
+      document.getElementById('ios').textContent = t.ios;
+      document.getElementById('android').textContent = t.android;
+      document.getElementById('ios').hidden = isAndroid;
+      document.getElementById('android').hidden = isApple && !isAndroid;
+      document.getElementById('hint').textContent = t.hint;
+      document.getElementById('l-' + key).setAttribute('aria-current', 'true');
       document.getElementById('code').textContent = code;
       document.getElementById('join').hidden = false;
       var button = document.getElementById('copy');
-      var failed = function () { button.textContent = 'Select the code above to copy it'; };
-      var done = function () { button.textContent = 'Copied'; };
+      button.textContent = t.copy;
+      var failed = function () { button.textContent = t.failed; };
+      var done = function () { button.textContent = t.copied; };
       // Older fallback: select the code text and use the legacy copy command.
       var legacy = function () {
         try {
