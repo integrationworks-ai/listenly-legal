@@ -39,23 +39,70 @@
       margin: 0;
       color: var(--muted);
     }
+    .open {
+      display: inline-block;
+      margin: 32px 0 16px;
+      padding: 14px 32px;
+      border-radius: 999px;
+      background: var(--text);
+      color: var(--bg);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .open[hidden], .hint[hidden] { display: none; }
+    .hint { font-size: 15px; }
+    .lang { margin-top: 48px; font-size: 15px; }
+    .lang a { color: var(--muted); }
+    .lang a[aria-current="true"] { color: var(--text); text-decoration: none; }
   </style>
 </head>
 <body>
   <main class="container">
     <h1 id="title">Your email is confirmed</h1>
     <p id="next">Open the Listenly app and log in.</p>
+    <a class="open" id="open" href="#" hidden>Open Listenly</a>
+    <p class="hint" id="hint" hidden>If the button does not work, open the app yourself and log in.</p>
+    <p class="lang"><a href="?lang=en" id="l-en">English</a> · <a href="?lang=es" id="l-es">Español</a></p>
   </main>
   <script>
-    // Spanish when the browser's first language is Spanish. The address stays
-    // the same, so the app's confirmation link needs no second redirect URL.
+    // The address stays the same, so the app's confirmation link needs no
+    // second redirect URL. Language: ?lang=es or ?lang=en wins, else the
+    // browser's first language. The app's two links (iOS and Android) both
+    // accept com.jebontheside.listenly://auth/callback; the app ignores it
+    // beyond opening. On a computer there is no app to open, so no button.
     (function () {
-      var lang = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-      if (!/^es\b/i.test(lang)) return;
-      document.documentElement.lang = 'es';
-      document.title = 'Correo confirmado — Listenly';
-      document.getElementById('title').textContent = 'Tu correo está confirmado';
-      document.getElementById('next').textContent = 'Abre la app Listenly e inicia sesión.';
+      var T = {
+        en: { lang: 'en', doc: 'Email confirmed \u2014 Listenly', title: 'Your email is confirmed',
+          next: 'Open the Listenly app and log in.', open: 'Open Listenly',
+          hint: 'If the button does not work, open the app yourself and log in.',
+          desktop: 'Open Listenly on your phone and log in.' },
+        es: { lang: 'es', doc: 'Correo confirmado \u2014 Listenly', title: 'Tu correo est\u00e1 confirmado',
+          next: 'Abre la app Listenly e inicia sesi\u00f3n.', open: 'Abrir Listenly',
+          hint: 'Si el bot\u00f3n no funciona, abre la app e inicia sesi\u00f3n.',
+          desktop: 'Abre Listenly en tu tel\u00e9fono e inicia sesi\u00f3n.' }
+      };
+      var q = /[?&]lang=(en|es)\b/i.exec(location.search);
+      var first = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      var code = q ? q[1].toLowerCase() : (/^es\b/i.test(first) ? 'es' : 'en');
+      var t = T[code];
+      var mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      document.documentElement.lang = t.lang;
+      document.title = t.doc;
+      document.getElementById('title').textContent = t.title;
+      var open = document.getElementById('open');
+      var hint = document.getElementById('hint');
+      open.textContent = t.open;
+      hint.textContent = t.hint;
+      if (mobile) {
+        document.getElementById('next').textContent = t.next;
+        open.href = 'com.jebontheside.listenly://auth/callback';
+        open.hidden = false;
+        hint.hidden = false;
+      } else {
+        document.getElementById('next').textContent = t.desktop;
+      }
+      document.getElementById('l-' + code).setAttribute('aria-current', 'true');
     })();
   </script>
 </body>
