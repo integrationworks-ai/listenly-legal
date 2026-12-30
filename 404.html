@@ -64,23 +64,28 @@
     }
     .primary { background: var(--text); color: var(--bg); }
     .secondary { background: transparent; color: var(--text); border: 1px solid var(--muted); }
+    .lang { margin-top: 40px; font-size: 15px; }
+    .lang a { color: var(--muted); }
+    .lang a[aria-current="true"] { color: var(--text); text-decoration: none; }
     [hidden] { display: none; }
   </style>
 </head>
 <body>
   <main class="container">
     <section id="join" hidden>
-      <h1>You&rsquo;re invited to Listenly</h1>
-      <p>Listenly is available on iPhone.</p>
+      <h1 id="title">You&rsquo;re invited to Listenly</h1>
+      <p id="avail">Listenly is available on iPhone and Android.</p>
       <div class="code" id="code" aria-label="Your invite code"></div>
-      <a class="button primary" href="https://apps.apple.com/app/listenly-couples-check-in/id6762579212">Get Listenly on the App Store</a>
+      <a class="button primary" id="store-ios" href="https://apps.apple.com/app/listenly-couples-check-in/id6762579212">Get Listenly on the App Store</a>
+      <a class="button primary" id="store-android" href="https://play.google.com/store/apps/details?id=com.jebontheside.listenly">Get Listenly on Google Play</a>
       <button class="button secondary" id="copy" type="button">Copy code</button>
       <p id="hint">After you install, open Listenly, tap &ldquo;I have a code&rdquo; and paste it.</p>
     </section>
     <section id="other" hidden>
-      <h1>Page not found</h1>
-      <p>If you were sent a Listenly invite, ask your partner to send you a new one.</p>
+      <h1 id="other-title">Page not found</h1>
+      <p id="other-text">If you were sent a Listenly invite, ask your partner to send you a new one.</p>
     </section>
+    <p class="lang"><a href="?lang=en" id="l-en">English</a> &middot; <a href="?lang=es" id="l-es">Espa&ntilde;ol</a></p>
   </main>
   <script>
     (function () {
@@ -88,22 +93,79 @@
       // GitHub Pages serves this file for every unknown path, so the code is
       // read from the address. It is only ever shown as text and copied; it is
       // never sent anywhere, and the page loads nothing from other sites.
+      // Language: ?lang=es or ?lang=en wins, else the browser's first language.
+      // Store button: Android phones and tablets see Google Play, iPhone and
+      // iPad see the App Store, anything else (a computer) sees both.
+      var T = {
+        en: {
+          doc: 'Join on Listenly',
+          title: 'You\u2019re invited to Listenly',
+          avail: 'Listenly is available on iPhone and Android.',
+          ios: 'Get Listenly on the App Store',
+          android: 'Get Listenly on Google Play',
+          copy: 'Copy code', copied: 'Copied',
+          failed: 'Select the code above to copy it',
+          hint: 'After you install, open Listenly, tap \u201cI have a code\u201d and paste it.',
+          otherTitle: 'Page not found',
+          otherText: 'If you were sent a Listenly invite, ask your partner to send you a new one.',
+          codeLabel: 'Your invite code'
+        },
+        es: {
+          doc: '\u00danete en Listenly',
+          title: 'Te invitaron a Listenly',
+          avail: 'Listenly est\u00e1 disponible para iPhone y Android.',
+          ios: 'Obt\u00e9n Listenly en el App Store',
+          android: 'Obt\u00e9n Listenly en Google Play',
+          copy: 'Copiar c\u00f3digo', copied: 'Copiado',
+          failed: 'Selecciona el c\u00f3digo de arriba para copiarlo',
+          hint: 'Despu\u00e9s de instalarla, abre Listenly, toca \u00abTengo un c\u00f3digo\u00bb y p\u00e9galo.',
+          otherTitle: 'P\u00e1gina no encontrada',
+          otherText: 'Si te enviaron una invitaci\u00f3n a Listenly, pide a tu pareja que te env\u00ede una nueva.',
+          codeLabel: 'Tu c\u00f3digo de invitaci\u00f3n'
+        }
+      };
+      var q = /[?&]lang=(en|es)\b/i.exec(window.location.search);
+      var first = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      var lang = q ? q[1].toLowerCase() : (/^es\b/i.test(first) ? 'es' : 'en');
+      var t = T[lang];
+      var ua = navigator.userAgent || '';
+      var android = /Android/i.test(ua);
+      var apple = /iPhone|iPad|iPod/i.test(ua) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      document.documentElement.lang = lang;
+      document.title = t.doc;
+      document.getElementById('l-' + lang).setAttribute('aria-current', 'true');
+      document.getElementById('other-title').textContent = t.otherTitle;
+      document.getElementById('other-text').textContent = t.otherText;
+
       var match = /^\/join\/([A-Za-z0-9]{6})\/?$/.exec(window.location.pathname);
       if (!match) {
         document.getElementById('other').hidden = false;
         return;
       }
       var code = match[1].toUpperCase();
-      document.getElementById('code').textContent = code;
+      var codeBox = document.getElementById('code');
+      codeBox.textContent = code;
+      codeBox.setAttribute('aria-label', t.codeLabel);
+      document.getElementById('title').textContent = t.title;
+      document.getElementById('avail').textContent = t.avail;
+      document.getElementById('hint').textContent = t.hint;
+      var ios = document.getElementById('store-ios');
+      var droid = document.getElementById('store-android');
+      ios.textContent = t.ios;
+      droid.textContent = t.android;
+      ios.hidden = android;
+      droid.hidden = apple && !android;
       document.getElementById('join').hidden = false;
       var button = document.getElementById('copy');
-      var failed = function () { button.textContent = 'Select the code above to copy it'; };
-      var done = function () { button.textContent = 'Copied'; };
+      button.textContent = t.copy;
+      var failed = function () { button.textContent = t.failed; };
+      var done = function () { button.textContent = t.copied; };
       // Older fallback: select the code text and use the legacy copy command.
       var legacy = function () {
         try {
           var range = document.createRange();
-          range.selectNodeContents(document.getElementById('code'));
+          range.selectNodeContents(codeBox);
           var sel = window.getSelection();
           sel.removeAllRanges();
           sel.addRange(range);
