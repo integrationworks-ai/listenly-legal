@@ -16,7 +16,7 @@ for p in PAGES:
     check("page exists: " + p, os.path.isfile(p), "missing")
 ALLOWED = {"fonts.gstatic.com", "fonts.googleapis.com", "www.revenuecat.com", "www.cloudflare.com",
            "www.apple.com", "www.anthropic.com", "supabase.com", "policies.google.com", "apps.apple.com",
-           "play.google.com"}
+           "play.google.com", "listenly.integrationworks.org"}
 class P(HTMLParser):
     def __init__(s): super().__init__(); s.links = []
     def handle_starttag(s, tag, attrs):
@@ -54,6 +54,39 @@ try:
 except Exception as e:
     check("apple-app-site-association is JSON with applinks", False, str(e))
 check("CNAME names the site", open("CNAME").read().strip() == "listenly.integrationworks.org", "unexpected CNAME")
+SITE = "https://listenly.integrationworks.org"
+class H(HTMLParser):
+    def __init__(s): super().__init__(); s.canon = []; s.alt = {}; s.noindex = False
+    def handle_starttag(s, tag, attrs):
+        a = dict(attrs)
+        if tag == "link" and a.get("rel") == "canonical": s.canon.append(a.get("href"))
+        if tag == "link" and a.get("rel") == "alternate" and a.get("hreflang"): s.alt[a["hreflang"]] = a.get("href")
+        if tag == "meta" and a.get("name") == "robots" and "noindex" in (a.get("content") or ""): s.noindex = True
+heads = {}
+for root, dirs, files in os.walk("."):
+    dirs[:] = [d for d in dirs if d != ".git"]
+    for f in files:
+        if f == "index.html" or f == "404.html":
+            path = os.path.normpath(os.path.join(root, f))
+            h = H(); h.feed(open(path, encoding="utf-8").read()); heads[path] = h
+def clean(path):
+    d = os.path.dirname(path)
+    return SITE + "/" + (d + "/" if d else "")
+bad_canon = [p for p, h in heads.items() if not h.noindex and h.canon != [clean(p)]]
+bad_noindex = [p for p, h in heads.items() if h.noindex and h.canon]
+check("every indexable page has one canonical tag at its clean address", not bad_canon, "; ".join(bad_canon))
+check("a noindex page carries no canonical tag", not bad_noindex, "; ".join(bad_noindex))
+by_url = {clean(p): p for p, h in heads.items() if not h.noindex}
+bad_alt = []
+for p, h in heads.items():
+    if not h.alt: continue
+    for lang, href in h.alt.items():
+        t = by_url.get(href)
+        if t is None: bad_alt.append(p + " hreflang " + lang + " points at no page"); continue
+        if lang != "x-default" and heads[t].alt.get(lang) != href: bad_alt.append(p + " hreflang " + lang + " is not repeated on " + t)
+        if lang != "x-default" and heads[t].alt != h.alt: bad_alt.append(p + " and " + t + " list different alternates")
+    if h.alt.get("x-default") is None or clean(p) not in h.alt.values(): bad_alt.append(p + " must list itself and an x-default")
+check("hreflang alternates point at real pages and every page of a pair lists the same set", not bad_alt, "; ".join(bad_alt))
 n = sum(res)
 print("TESTS: %d passed, %d failed" % (n, len(res) - n))
 sys.exit(0 if n == len(res) else 1)
