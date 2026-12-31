@@ -76,7 +76,7 @@ bad_canon = [p for p, h in heads.items() if not h.noindex and h.canon != [clean(
 bad_noindex = [p for p, h in heads.items() if h.noindex and h.canon]
 check("every indexable page has one canonical tag at its clean address", not bad_canon, "; ".join(bad_canon))
 check("a noindex page carries no canonical tag", not bad_noindex, "; ".join(bad_noindex))
-by_url = {clean(p): p for p in heads}
+by_url = {clean(p): p for p, h in heads.items() if not h.noindex}
 bad_alt = []
 for p, h in heads.items():
     if not h.alt: continue
